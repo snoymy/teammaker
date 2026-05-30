@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+
+<html lang="th">
+
+<head>
+
+  <meta charset="UTF-8" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Team Matcher</title>
+
+
+
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+
+
+  <style>
+
+    body {
+
+      font-family: Arial, sans-serif;
+
+      background: #f3f4f6;
+
+      margin: 0;
+
+      padding: 24px;
+
+    }
+
+
+
+    .container {
+
+      max-width: 900px;
+
+      margin: auto;
+
+    }
+
+
+
+    .card {
+
+      background: white;
+
+      padding: 20px;
+
+      border-radius: 16px;
+
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+
+      margin-bottom: 20px;
+
+    }
+
+
+
+    textarea {
+
+      width: 100%;
+
+      min-height: 180px;
+
+      padding: 12px;
+
+      border-radius: 10px;
+
+      border: 1px solid #ccc;
+
+      resize: vertical;
+
+      font-size: 16px;
+
+      box-sizing: border-box;
+
+    }
+
+
+
+    button {
+
+      background: #2563eb;
+
+      color: white;
+
+      border: none;
+
+      padding: 12px 18px;
+
+      border-radius: 10px;
+
+      cursor: pointer;
+
+      font-size: 16px;
+
+      margin-top: 12px;
+
+    }
+
+
+
+    button:hover {
+
+      background: #1d4ed8;
+
+    }
+
+
+
+    .pair {
+
+      padding: 12px;
+
+      border-radius: 10px;
+
+      background: #eff6ff;
+
+      margin-bottom: 10px;
+
+    }
+
+
+
+    .leftover {
+
+      background: #fef3c7;
+
+    }
+
+
+
+    .history-item {
+
+      border-bottom: 1px solid #eee;
+
+      padding: 8px 0;
+
+      font-size: 14px;
+
+    }
+
+
+
+    .badge {
+
+      display: inline-block;
+
+      padding: 4px 10px;
+
+      border-radius: 999px;
+
+      background: #dbeafe;
+
+      margin-right: 8px;
+
+      margin-bottom: 8px;
+
+    }
+
+
+
+    .warning {
+
+      color: #b45309;
+
+      margin-top: 10px;
+
+    }
+
+  </style>
+
+</head>
+
+<body>
+
+
+
+<div class="container" x-data="teamMatcher()">
+
+
+
+  <div class="card">
+
+    <h1>🎲 Team Matcher</h1>
+
+
+
+    <p>
+
+      ใส่ชื่อผู้เล่น 1 คนต่อ 1 บรรทัด
+
+    </p>
+
+
+
+    <textarea
+
+      x-model="input"
+
+      placeholder="Alice&#10;Bob&#10;Charlie&#10;David"
+
+    ></textarea>
+
+
+
+    <br>
+
+
+
+    <button @click="generate()">
+
+      Generate
+
+    </button>
+
+
+
+    <button
+
+      @click="resetHistory()"
+
+      style="background:#dc2626"
+
+    >
+
+      Reset History
+
+    </button>
+
+
+
+    <div class="warning" x-show="allCombinationsUsed">
+
+      ⚠️ ใช้คู่ครบทุก combination แล้ว ระบบจะเริ่มสุ่มซ้ำได้
+
+    </div>
+
+  </div>
+
+
+
+  <div class="card" x-show="pairs.length">
+
+    <h2>ผลลัพธ์</h2>
+
+
+
+    <template x-for="pair in pairs" :key="pair.id">
+
+      <div
+
+        class="pair"
+
+        :class="{ leftover: pair.leftover }"
+
+      >
+
+        <template x-if="!pair.leftover">
+
+          <div>
+
+            👥 <strong x-text="pair.a"></strong>
+
+            +
+
+            <strong x-text="pair.b"></strong>
+
+          </div>
+
+        </template>
+
+
+
+        <template x-if="pair.leftover">
+
+          <div>
+
+            🧍 เศษรอบนี้:
+
+            <strong x-text="pair.player"></strong>
+
+          </div>
+
+        </template>
+
+      </div>
+
+    </template>
+
+  </div>
+
+
+
+  <div class="card" x-show="history.length">
+
+    <h2>ประวัติการจับคู่</h2>
+
+
+
+    <template x-for="(item, index) in history" :key="index">
+
+      <div class="history-item">
+
+        <strong>รอบ <span x-text="index + 1"></span>:</strong>
+
+
+
+        <template x-for="pair in item.pairs">
+
+          <span class="badge" x-text="pair"></span>
+
+        </template>
+
+
+
+        <template x-if="item.leftover">
+
+          <span class="badge">
+
+            เศษ: <span x-text="item.leftover"></span>
+
+          </span>
+
+        </template>
+
+      </div>
+
+    </template>
+
+  </div>
+
+
+
+</div>
+
+
+
+<script>
+
+function teamMatcher() {
+
+  return {
+
+    input: '',
+
+    pairs: [],
+
+    history: [],
+
+
+
+    usedPairs: new Set(),
+
+
+
+    forcedNextPlayer: null,
+
+    lastLeftover: null,
+
+
+
+    allCombinationsUsed: false,
+
+
+
+    generate() {
+
+      const players = [...new Set(
+
+        this.input
+
+          .split('\n')
+
+          .map(v => v.trim())
+
+          .filter(v => v.length)
+
+      )];
+
+
+
+      if (players.length < 2) {
+
+        alert('ต้องมีผู้เล่นอย่างน้อย 2 คน');
+
+        return;
+
+      }
+
+
+
+      let shuffled = [...players]
+
+        .sort(() => Math.random() - 0.5);
+
+
+
+      // บังคับให้เศษรอบก่อนมีคู่รอบนี้
+
+      if (this.forcedNextPlayer) {
+
+        shuffled = shuffled.filter(
+
+          p => p !== this.forcedNextPlayer
+
+        );
+
+
+
+        shuffled.unshift(this.forcedNextPlayer);
+
+      }
+
+
+
+      let leftover = null;
+
+
+
+      // ถ้าจำนวนคี่ ต้องหาเศษ
+
+      if (shuffled.length % 2 === 1) {
+
+
+
+        let candidates = shuffled.filter(
+
+          p => p !== this.lastLeftover
+
+        );
+
+
+
+        if (this.forcedNextPlayer) {
+
+          candidates = candidates.filter(
+
+            p => p !== this.forcedNextPlayer
+
+          );
+
+        }
+
+
+
+        if (candidates.length === 0) {
+
+          candidates = shuffled.filter(
+
+            p => p !== this.forcedNextPlayer
+
+          );
+
+        }
+
+
+
+        leftover =
+
+          candidates[
+
+            Math.floor(Math.random() * candidates.length)
+
+          ];
+
+
+
+        shuffled = shuffled.filter(
+
+          p => p !== leftover
+
+        );
+
+      }
+
+
+
+      const generatedPairs = [];
+
+
+
+      for (let i = 0; i < shuffled.length; i += 2) {
+
+        generatedPairs.push([
+
+          shuffled[i],
+
+          shuffled[i + 1]
+
+        ]);
+
+      }
+
+
+
+      // พยายามหาชุดที่ไม่มีคู่ซ้ำ
+
+      let attempts = 0;
+
+
+
+      while (
+
+        attempts < 500 &&
+
+        this.hasDuplicatePair(generatedPairs)
+
+      ) {
+
+        shuffled = [...shuffled]
+
+          .sort(() => Math.random() - 0.5);
+
+
+
+        generatedPairs.length = 0;
+
+
+
+        for (let i = 0; i < shuffled.length; i += 2) {
+
+          generatedPairs.push([
+
+            shuffled[i],
+
+            shuffled[i + 1]
+
+          ]);
+
+        }
+
+
+
+        attempts++;
+
+      }
+
+
+
+      // ถ้าหาไม่ได้ แปลว่า combination หมดแล้ว
+
+      this.allCombinationsUsed =
+
+        this.hasDuplicatePair(generatedPairs);
+
+
+
+      // save pair history
+
+      generatedPairs.forEach(pair => {
+
+        const key = this.makePairKey(pair[0], pair[1]);
+
+        this.usedPairs.add(key);
+
+      });
+
+
+
+      this.pairs = generatedPairs.map(pair => ({
+
+        id: crypto.randomUUID(),
+
+        a: pair[0],
+
+        b: pair[1],
+
+        leftover: false
+
+      }));
+
+
+
+      if (leftover) {
+
+        this.pairs.push({
+
+          id: crypto.randomUUID(),
+
+          player: leftover,
+
+          leftover: true
+
+        });
+
+
+
+        this.forcedNextPlayer = leftover;
+
+        this.lastLeftover = leftover;
+
+      } else {
+
+        this.forcedNextPlayer = null;
+
+      }
+
+
+
+      this.history.unshift({
+
+        pairs: generatedPairs.map(
+
+          p => `${p[0]} + ${p[1]}`
+
+        ),
+
+        leftover
+
+      });
+
+    },
+
+
+
+    makePairKey(a, b) {
+
+      return [a, b].sort().join('|');
+
+    },
+
+
+
+    hasDuplicatePair(pairs) {
+
+      return pairs.some(pair => {
+
+        const key = this.makePairKey(pair[0], pair[1]);
+
+        return this.usedPairs.has(key);
+
+      });
+
+    },
+
+
+
+    resetHistory() {
+
+      this.usedPairs.clear();
+
+      this.history = [];
+
+      this.pairs = [];
+
+      this.forcedNextPlayer = null;
+
+      this.lastLeftover = null;
+
+      this.allCombinationsUsed = false;
+
+    }
+
+  };
+
+}
+
+</script>
+
+
+
+</body>
+
+</html>
